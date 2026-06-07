@@ -1,0 +1,135 @@
+"""Session-Loop: Fragen stellen, Antworten entgegennehmen, Fortschritt aktualisieren."""
+
+import random
+from collections.abc import Callable
+from pathlib import Path
+
+from rich.panel import Panel
+from rich.table import Table, box
+
+from study_buddy.models.domain import Confidence, SessionState, Topic
+from study_buddy.output import console, err_console
+from study_buddy.services.llm_service import LLMService
+from study_buddy.services.progress_service import load_progress, save_progress, weak_topics
+from study_buddy.services.text_loader import load_topics
+
+_SIGNAL_QUIT = {"beenden", "stop", "quit", "exit", "q"}
+_SIGNAL_HINT = {"hinweis", "hint", "hilfe", "ich weiß es nicht", "ich weiss es nicht"}
+
+
+class SessionService:
+    """Orchestriert eine Lernsession (Text- oder Audio-Modus)."""
+
+    def __init__(
+        self,
+        lerntext_path: Path,
+        llm: LLMService,
+        input_fn: Callable[[], str] | None = None,
+    ) -> None:
+        self._path = lerntext_path
+        self._llm = llm
+        self._input_fn = input_fn or _read_input
+
+    def run(self) -> None:
+        """Session starten und bis zum Beenden-Signal laufen lassen."""
+        topics = load_topics(self._path)
+        if not topics:
+            raise RuntimeError(f"Keine Topics in {self._path} gefunden.")
+
+        load_progress(topics, self._path)
+        state = SessionState(topics=topics)
+
+        self._greet(topics)
+
+        try:
+            self._loop(state)
+        except KeyboardInterrupt:
+            console.print("\n[yellow]Session unterbrochen.[/yellow]")
+
+        save_progress(state.topics, self._path)
+        self._summarize(state)
+
+    def _loop(self, state: SessionState) -> None:
+        """Hauptschleife: Frage → Antwort → Feedback → nächste Frage."""
+        while True:
+            topic = _pick_topic(state.topics)
+            question = self._llm.generate_question(topic, state.asked_questions)
+            state.asked_questions.append(question.text)
+
+            console.print(f"\n[bold cyan]Frage:[/bold cyan] {question.text}")
+            console.print("[dim](Antwort eingeben/sprechen, 'hinweis' für Tipp, 'beenden' zum Beenden)[/dim]")
+
+            answer = self._input_fn()
+            lower = answer.strip().lower()
+
+            if lower in _SIGNAL_QUIT:
+                break
+
+            if lower in _SIGNAL_HINT:
+                hint = self._llm.generate_question(topic, [question.text + " (gib nur einen Hinweis)"])
+                console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
+                answer = self._input_fn()
+                lower = answer.strip().lower()
+                if lower in _SIGNAL_QUIT:
+                    break
+
+            result = self._llm.evaluate_answer(topic, question, answer)
+            topic.confidence = result.confidence
+            state.record(result)
+
+            _show_feedback(result.confidence, result.feedback)
+
+    def _greet(self, topics: list[Topic]) -> None:
+        """Begrüßung mit Hinweis auf schwache Themen."""
+        weak = weak_topics(topics)
+        console.print(Panel(
+            f"[bold]Study Buddy[/bold] — {self._path.name}\n"
+            f"{len(topics)} Topics geladen.",
+            style="blue",
+        ))
+        if weak:
+            names = ", ".join(t.title for t in weak[:5])
+            console.print(f"[yellow]Schwache Themen aus letzter Session:[/yellow] {names}")
+
+    def _summarize(self, state: SessionState) -> None:
+        """Session-Zusammenfassung als Rich-Tabelle ausgeben."""
+        if state.total == 0:
+            console.print("[dim]Keine Fragen beantwortet.[/dim]")
+            return
+
+        table = Table(box=box.SIMPLE, title="Session-Zusammenfassung")
+        table.add_column("Kategorie")
+        table.add_column("Anzahl", justify="right")
+        table.add_row("[green]Richtig[/green]", str(state.correct_count))
+        table.add_row("[yellow]Unsicher[/yellow]", str(state.uncertain_count))
+        table.add_row("[red]Falsch[/red]", str(state.wrong_count))
+        table.add_row("Gesamt", str(state.total))
+        console.print(table)
+
+        still_weak = weak_topics(state.topics)
+        if still_weak:
+            names = ", ".join(t.title for t in still_weak)
+            console.print(f"[yellow]Noch offen:[/yellow] {names}")
+        else:
+            console.print("[green]Alle Themen sicher![/green]")
+
+
+def _pick_topic(topics: list[Topic]) -> Topic:
+    """Gewichtet zufällig ein Topic auswählen."""
+    weights = [t.weight for t in topics]
+    return random.choices(topics, weights=weights, k=1)[0]
+
+
+def _read_input() -> str:
+    """Tastatureingabe lesen."""
+    try:
+        return input("> ").strip()
+    except EOFError:
+        return "beenden"
+
+
+def _show_feedback(confidence: Confidence, feedback: str) -> None:
+    """Farbiges Feedback ausgeben."""
+    color = {"richtig": "green", "unsicher": "yellow", "falsch": "red"}[confidence.value]
+    label = confidence.value.capitalize()
+    console.print(f"[{color}]{label}:[/{color}] {feedback}")

@@ -1,0 +1,18 @@
+[project]
+name = "studybuddy"
+version = "0.2.0"
+description = "Lokales sprachbasiertes Lernwerkzeug"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "click>=8.1",
+    "rich>=13.0",
+    "httpx>=0.27",
+    "sounddevice>=0.4",
+    "numpy>=1.26",
+    "faster-whisper>=1.0",
+    "pynput>=1.7",
+]
+
+[project.scripts]
+studybuddy = "study_buddy.cli:main"

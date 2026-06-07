@@ -1,0 +1,12 @@
+**/__pycache__/**
+studybuddy.egg-info/**
+*.pyc
+*.pyo
+.DS_Store
+*.log
+data/
+.venv/
+.claude/
+.mypy_cache/
+.pytest_cache/
+

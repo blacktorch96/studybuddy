@@ -1,0 +1,24 @@
+"""Einstiegspunkt der Study Buddy CLI."""
+
+import logging
+
+import click
+
+from study_buddy.commands.session import study_command
+
+
+@click.group(invoke_without_command=True)
+@click.option("-v", "--verbose", is_flag=True, help="Debug-Logging aktivieren")
+@click.version_option(package_name="studybuddy")
+@click.pass_context
+def main(ctx: click.Context, verbose: bool) -> None:
+    """Study Buddy — sprachbasiertes Lernwerkzeug."""
+    ctx.ensure_object(dict)
+    ctx.obj["verbose"] = verbose
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING)
+
+    if ctx.invoked_subcommand is None:
+        click.echo(ctx.get_help())
+
+
+main.add_command(study_command)
