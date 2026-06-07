@@ -17,6 +17,7 @@ from study_buddy.services.text_loader import load_topics
 
 _SIGNAL_QUIT = {"beenden", "stop", "quit", "exit", "q"}
 _SIGNAL_HINT = {"hinweis", "hint", "hilfe", "ich weiß es nicht", "ich weiss es nicht"}
+_SIGNAL_REPEAT = {"nochmal", "noch mal", "wiederholen", "wiederhole", "nocheinmal", "noch einmal"}
 _PUNCT = str.maketrans("", "", ".,!?;:")
 _DIFFICULTY_LABEL = {1: "Verständnis", 2: "Anwendung", 3: "Transfer"}
 _FUZZY_CUTOFF = 0.82  # SequenceMatcher-Schwelle: "beendet" ≈ "beenden" → 0.857 ✓
@@ -91,7 +92,7 @@ class SessionService:
                 state.asked_questions.append(question.text)
                 label = _DIFFICULTY_LABEL[state.difficulty]
                 console.print(f"\n[bold cyan]Frage[/bold cyan] [dim](Stufe {state.difficulty} – {label}):[/dim] {question.text}")
-                console.print("[dim](Einfach sprechen, 'hinweis' für Tipp, 'beenden' oder Q/Esc zum Beenden)[/dim]")
+                console.print("[dim](Einfach sprechen | 'hinweis' | 'nochmal' | 'beenden' / Q/Esc)[/dim]")
                 self._speak_fn(question.text)
 
                 prefetch_topic = _pick_topic(state.topics)
@@ -102,20 +103,27 @@ class SessionService:
                     state.difficulty,
                 )
 
-                answer = self._get_answer(topic.content)
-                lower = answer.strip().lower().translate(_PUNCT)
-
-                if _matches_quit(lower):
-                    break
-
-                if lower in _SIGNAL_HINT:
-                    hint = self._llm.generate_question(topic, [question.text + " (gib nur einen Hinweis)"])
-                    console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
-                    self._speak_fn(hint.text)
+                quit_requested = False
+                answer = ""
+                while True:
                     answer = self._get_answer(topic.content)
                     lower = answer.strip().lower().translate(_PUNCT)
                     if _matches_quit(lower):
+                        quit_requested = True
                         break
+                    if lower in _SIGNAL_REPEAT:
+                        console.print(f"[dim]Frage:[/dim] {question.text}")
+                        self._speak_fn(question.text)
+                        continue
+                    if lower in _SIGNAL_HINT:
+                        hint = self._llm.generate_hint(topic, question)
+                        console.print(f"[yellow]Hinweis:[/yellow] {hint}")
+                        self._speak_fn(hint)
+                        continue
+                    break
+
+                if quit_requested:
+                    break
 
                 result = self._llm.evaluate_answer(topic, question, answer)
                 topic.confidence = result.confidence

@@ -11,7 +11,7 @@ from pynput import keyboard as pk
 from study_buddy.output import console
 
 _VAD_THRESHOLD = 0.02   # RMS-Pegel ab dem Sprache erkannt wird
-_SILENCE_SECS = 1.5     # Stille-Dauer bis Aufnahme endet
+_SILENCE_SECS = 2.5     # Stille-Dauer bis Aufnahme endet
 _MIN_SPEECH_SECS = 0.3  # Kürzer → als Rauschen verworfen
 _MAX_SPEECH_SECS = 30.0
 _CHUNK_SECS = 0.1       # VAD-Blockgröße

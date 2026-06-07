@@ -35,6 +35,20 @@ Bereits gestellte Fragen in dieser Session (nicht wiederholen):
 Antworte NUR mit der Frage, ohne Präambel oder Erklärung.
 """
 
+_HINT_PROMPT = """\
+Du bist ein motivierender Lerncoach. Der Lernende kommt bei der folgenden Frage \
+nicht weiter und bittet um einen Hinweis. Gib eine kurze, ermutigende Erklärung \
+(2-3 Sätze), die hilft, die Antwort selbst zu finden — ohne sie direkt zu verraten. \
+Sprich den Lernenden mit "du" an.
+
+Lerntext-Abschnitt "{title}":
+{content}
+
+Frage: {question}
+
+Antworte NUR mit dem Hinweis, ohne Präambel oder Erklärung.
+"""
+
 _EVAL_PROMPT = """\
 Du bist ein motivierender Lerncoach. Bewerte die folgende Antwort anhand des Lerntexts. \
 Sprich den Lernenden direkt mit "du" an und formuliere dein Feedback ermutigend.
@@ -82,6 +96,15 @@ class LLMService:
         text = self._complete(prompt).strip()
         difficulty_label = {1: "Verständnis", 2: "Anwendung", 3: "Transfer"}.get(difficulty, "Verständnis")
         return Question(topic_title=topic.title, text=text, difficulty=difficulty_label)
+
+    def generate_hint(self, topic: Topic, question: Question) -> str:
+        """Einen ermutigenden Hinweis zur Frage generieren, ohne die Antwort zu verraten."""
+        prompt = _HINT_PROMPT.format(
+            title=topic.title,
+            content=_truncate(topic.content),
+            question=question.text,
+        )
+        return self._complete(prompt).strip()
 
     def evaluate_answer(self, topic: Topic, question: Question, answer: str) -> AnswerResult:
         """Nutzerantwort bewerten und Feedback generieren."""
