@@ -1,7 +1,7 @@
-"""Spracheingabe via faster-whisper und Push-to-Talk (pynput + sounddevice)."""
+"""Spracheingabe via faster-whisper und automatischer Spracherkennung (VAD)."""
 
+import queue
 import threading
-import time
 
 import numpy as np
 import sounddevice as sd
@@ -10,12 +10,18 @@ from pynput import keyboard as pk
 
 from study_buddy.output import console
 
+_VAD_THRESHOLD = 0.02   # RMS-Pegel ab dem Sprache erkannt wird
+_SILENCE_SECS = 1.5     # Stille-Dauer bis Aufnahme endet
+_MIN_SPEECH_SECS = 0.3  # Kürzer → als Rauschen verworfen
+_MAX_SPEECH_SECS = 30.0
+_CHUNK_SECS = 0.1       # VAD-Blockgröße
+
 
 class FasterWhisperSTT:
-    """Push-to-Talk Sprachtranskription via faster-whisper.
+    """Automatische Sprachtranskription via faster-whisper + VAD.
 
-    Space halten → aufnehmen → loslassen → Transkript.
-    Q oder Esc während des Wartens → gibt 'beenden' zurück.
+    Erkennt Sprache automatisch — kein Tastendruck nötig.
+    Q oder Esc → gibt 'beenden' zurück.
     """
 
     SAMPLE_RATE = 16_000
@@ -35,74 +41,94 @@ class FasterWhisperSTT:
         self._model = WhisperModel(model_size, device=device, compute_type=compute_type)
 
     def record_and_transcribe(self, context: str | None = None) -> str:
-        """PTT-Aufnahme und Transkription in einem Schritt.
+        """VAD-Aufnahme und Transkription in einem Schritt.
 
-        context wird als initial_prompt an Whisper übergeben und biast die
-        Transkription zum Fachvokabular des aktuellen Topics.
+        Wartet auf Sprache, nimmt auf bis zur Stille, transkribiert.
+        context wird als initial_prompt an Whisper übergeben (Domain-Vokabular).
         Gibt 'beenden' zurück wenn Q oder Esc gedrückt wird.
-        Gibt '' zurück wenn keine Audiodaten aufgezeichnet wurden.
+        Gibt '' zurück wenn die Aufnahme zu kurz war (Rauschen).
         """
-        pressed = threading.Event()
-        released = threading.Event()
         quit_req = threading.Event()
 
         def on_press(key: pk.Key | pk.KeyCode) -> bool | None:
-            if key == pk.Key.space:
-                pressed.set()
-            elif key == pk.Key.esc or (hasattr(key, "char") and key.char == "q"):
+            if key == pk.Key.esc or (isinstance(key, pk.KeyCode) and key.char == "q"):
                 quit_req.set()
                 return False
             return None
 
-        def on_release(key: pk.Key | pk.KeyCode) -> bool | None:
-            if key == pk.Key.space and pressed.is_set():
-                released.set()
-                return False
-            return None
-
-        console.print("[dim]Space halten → sprechen → loslassen  |  Q/Esc = Beenden[/dim]")
-
-        frames: list[np.ndarray] = []
-        listener = pk.Listener(on_press=on_press, on_release=on_release)
+        console.print("[dim]Warte auf Sprache... (Q/Esc = Beenden)[/dim]")
+        listener = pk.Listener(on_press=on_press)
         listener.start()
-
         try:
-            while not pressed.is_set() and not quit_req.is_set():
-                time.sleep(0.02)
-
-            if quit_req.is_set():
-                return "beenden"
-
-            console.print("[red]● Aufnahme läuft...[/red]")
-
-            def _cb(indata: np.ndarray, _f: int, _t: object, _s: object) -> None:
-                frames.append(indata.copy())
-
-            with sd.InputStream(
-                device=self._audio_device_idx,
-                samplerate=self.SAMPLE_RATE,
-                channels=1,
-                dtype="float32",
-                callback=_cb,
-            ):
-                while not released.is_set():
-                    time.sleep(0.02)
+            return _record_vad(self._model, self._audio_device_idx, self.SAMPLE_RATE, context, quit_req)
         finally:
             listener.stop()
 
-        if not frames:
-            return ""
 
-        audio = np.concatenate(frames).flatten()
-        console.print("[dim]Transkribiere...[/dim]")
-        segments, _ = self._model.transcribe(audio, language="de", initial_prompt=context)
-        transcript = " ".join(seg.text for seg in segments).strip()
-        console.print(f"[dim]>[/dim] {transcript}")
-        return transcript
+def _record_vad(
+    model: WhisperModel,
+    device_idx: int,
+    sample_rate: int,
+    context: str | None,
+    quit_req: threading.Event,
+) -> str:
+    """VAD-Schleife: wartet auf Sprache, nimmt auf, transkribiert."""
+    chunk_samples = int(sample_rate * _CHUNK_SECS)
+    silence_limit = int(_SILENCE_SECS / _CHUNK_SECS)
+    max_chunks = int(_MAX_SPEECH_SECS / _CHUNK_SECS)
+    chunk_q: queue.Queue[np.ndarray] = queue.Queue()
+
+    def _cb(indata: np.ndarray, _f: int, _t: object, _s: object) -> None:
+        chunk_q.put(indata.copy())
+
+    frames: list[np.ndarray] = []
+    speech_started = False
+    silence_chunks = 0
+
+    with sd.InputStream(
+        device=device_idx,
+        samplerate=sample_rate,
+        channels=1,
+        dtype="float32",
+        blocksize=chunk_samples,
+        callback=_cb,
+    ):
+        while not quit_req.is_set():
+            try:
+                chunk = chunk_q.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            rms = float(np.sqrt(np.mean(chunk**2)))
+            if not speech_started:
+                if rms >= _VAD_THRESHOLD:
+                    speech_started = True
+                    console.print("[red]● Aufnahme läuft...[/red]")
+                    frames.append(chunk)
+            else:
+                frames.append(chunk)
+                if rms < _VAD_THRESHOLD:
+                    silence_chunks += 1
+                    if silence_chunks >= silence_limit:
+                        break
+                else:
+                    silence_chunks = 0
+                if len(frames) >= max_chunks:
+                    break
+
+    if quit_req.is_set():
+        return "beenden"
+    if len(frames) < int(_MIN_SPEECH_SECS / _CHUNK_SECS):
+        return ""
+    audio = np.concatenate(frames).flatten()
+    console.print("[dim]Transkribiere...[/dim]")
+    segments, _ = model.transcribe(audio, language="de", initial_prompt=context)
+    transcript = " ".join(seg.text for seg in segments).strip()
+    console.print(f"[dim]>[/dim] {transcript}")
+    return transcript
 
 
 def _find_input_device(preference: str | None = None) -> tuple[int, str]:
-    """Audio-Eingang suchen. Präferenz: WASAPI > andere > WDM-KS (letzter Ausweg).
+    """Audio-Eingang suchen. Präferenz: WASAPI > andere > WDM-KS/DirectSound.
 
     Nötig weil PortAudio auf Windows keinen Default-Device (-1) liefert.
     """

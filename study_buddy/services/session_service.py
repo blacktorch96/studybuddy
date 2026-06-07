@@ -91,7 +91,7 @@ class SessionService:
                 state.asked_questions.append(question.text)
                 label = _DIFFICULTY_LABEL[state.difficulty]
                 console.print(f"\n[bold cyan]Frage[/bold cyan] [dim](Stufe {state.difficulty} – {label}):[/dim] {question.text}")
-                console.print("[dim](Antwort eingeben/sprechen, 'hinweis' für Tipp, 'beenden' zum Beenden)[/dim]")
+                console.print("[dim](Einfach sprechen, 'hinweis' für Tipp, 'beenden' oder Q/Esc zum Beenden)[/dim]")
                 self._speak_fn(question.text)
 
                 prefetch_topic = _pick_topic(state.topics)
