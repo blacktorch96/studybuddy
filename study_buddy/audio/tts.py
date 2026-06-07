@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -13,7 +14,9 @@ from study_buddy.output import console
 
 _CACHE_DIR = Path.home() / ".cache" / "studybuddy" / "piper"
 
-_ABBREV: list[tuple[re.Pattern[str], str]] = [
+_ABBREV: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]] = [
+    # Klammern entfernen, Inhalt behalten: (KLR) → KLR, (siehe oben) → siehe oben
+    (re.compile(r"\(([^)]{1,80})\)"), r"\1"),
     (re.compile(r"\bd\.h\.", re.IGNORECASE), "das heißt"),
     (re.compile(r"\bz\.B\.", re.IGNORECASE), "zum Beispiel"),
     (re.compile(r"\bu\.a\.", re.IGNORECASE), "unter anderem"),
@@ -32,6 +35,8 @@ _ABBREV: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bz\.T\.", re.IGNORECASE), "zum Teil"),
     (re.compile(r"\bS\.\s*(\d+)", re.IGNORECASE), r"Seite \1"),
     (re.compile(r"\bAbb\.\s*(\d+)", re.IGNORECASE), r"Abbildung \1"),
+    # Großbuchstaben-Abkürzungen buchstabieren: GOB → G. O. B., FIBU → F. I. B. U.
+    (re.compile(r"\b[A-ZÄÖÜ]{2,}\b"), lambda m: ". ".join(m.group(0)) + "."),
 ]
 
 
@@ -80,7 +85,7 @@ class PiperTTS:
         silence_start = np.zeros(int(sample_rate * 0.30), dtype=np.float32)  # 300 ms
         silence_end = np.zeros(int(sample_rate * 0.30), dtype=np.float32)    # 300 ms
         audio = np.concatenate([silence_start, audio, silence_end])
-        sd.play(audio, samplerate=sample_rate)
+        sd.play(audio, samplerate=sample_rate, blocksize=4096)
         sd.wait()
 
     @property
