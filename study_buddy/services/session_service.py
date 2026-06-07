@@ -1,5 +1,6 @@
 """Session-Loop: Fragen stellen, Antworten entgegennehmen, Fortschritt aktualisieren."""
 
+import concurrent.futures
 import random
 from collections.abc import Callable
 from difflib import get_close_matches
@@ -67,45 +68,72 @@ class SessionService:
         self._summarize(state)
 
     def _loop(self, state: SessionState) -> None:
-        """Hauptschleife: Frage → Antwort → Feedback → nächste Frage."""
-        while True:
-            topic = _pick_topic(state.topics)
-            question = self._llm.generate_question(topic, state.asked_questions, state.difficulty)
-            state.asked_questions.append(question.text)
+        """Hauptschleife mit Prefetch: nächste Frage wird im Hintergrund generiert.
 
-            label = _DIFFICULTY_LABEL[state.difficulty]
-            console.print(f"\n[bold cyan]Frage[/bold cyan] [dim](Stufe {state.difficulty} – {label}):[/dim] {question.text}")
-            console.print("[dim](Antwort eingeben/sprechen, 'hinweis' für Tipp, 'beenden' zum Beenden)[/dim]")
-            self._speak_fn(question.text)
+        Zeitlinie pro Iteration:
+        Frage anzeigen → [Prefetch startet] → User antwortet → Evaluate → Feedback
+                                                                          ↑ Prefetch fertig
+        """
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        prefetch: concurrent.futures.Future | None = None
+        prefetch_topic: Topic | None = None
 
-            answer = self._get_answer()
-            lower = answer.strip().lower().translate(_PUNCT)
+        try:
+            while True:
+                if prefetch is not None:
+                    topic = prefetch_topic
+                    question = prefetch.result()
+                    prefetch = None
+                else:
+                    topic = _pick_topic(state.topics)
+                    question = self._llm.generate_question(topic, state.asked_questions, state.difficulty)
 
-            if _matches_quit(lower):
-                break
+                state.asked_questions.append(question.text)
+                label = _DIFFICULTY_LABEL[state.difficulty]
+                console.print(f"\n[bold cyan]Frage[/bold cyan] [dim](Stufe {state.difficulty} – {label}):[/dim] {question.text}")
+                console.print("[dim](Antwort eingeben/sprechen, 'hinweis' für Tipp, 'beenden' zum Beenden)[/dim]")
+                self._speak_fn(question.text)
 
-            if lower in _SIGNAL_HINT:
-                hint = self._llm.generate_question(topic, [question.text + " (gib nur einen Hinweis)"])
-                console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
-                self._speak_fn(hint.text)
+                prefetch_topic = _pick_topic(state.topics)
+                prefetch = executor.submit(
+                    self._llm.generate_question,
+                    prefetch_topic,
+                    list(state.asked_questions),
+                    state.difficulty,
+                )
+
                 answer = self._get_answer()
                 lower = answer.strip().lower().translate(_PUNCT)
+
                 if _matches_quit(lower):
                     break
 
-            result = self._llm.evaluate_answer(topic, question, answer)
-            topic.confidence = result.confidence
-            state.record(result)
-            prev_difficulty = state.difficulty
-            state.adjust_difficulty(result.confidence)
+                if lower in _SIGNAL_HINT:
+                    hint = self._llm.generate_question(topic, [question.text + " (gib nur einen Hinweis)"])
+                    console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
+                    self._speak_fn(hint.text)
+                    answer = self._get_answer()
+                    lower = answer.strip().lower().translate(_PUNCT)
+                    if _matches_quit(lower):
+                        break
 
-            _show_feedback(result.confidence, result.feedback)
-            self._speak_fn(result.feedback)
+                result = self._llm.evaluate_answer(topic, question, answer)
+                topic.confidence = result.confidence
+                state.record(result)
+                prev_difficulty = state.difficulty
+                state.adjust_difficulty(result.confidence)
 
-            if state.difficulty != prev_difficulty:
-                label = _DIFFICULTY_LABEL[state.difficulty]
-                direction = "↑" if state.difficulty > prev_difficulty else "↓"
-                console.print(f"[dim]{direction} Schwierigkeit jetzt: Stufe {state.difficulty} – {label}[/dim]")
+                _show_feedback(result.confidence, result.feedback)
+                self._speak_fn(result.feedback)
+
+                if state.difficulty != prev_difficulty:
+                    prefetch = None  # Vorberechnete Frage hatte falsche Schwierigkeit
+                    prefetch_topic = None
+                    label = _DIFFICULTY_LABEL[state.difficulty]
+                    direction = "↑" if state.difficulty > prev_difficulty else "↓"
+                    console.print(f"[dim]{direction} Schwierigkeit jetzt: Stufe {state.difficulty} – {label}[/dim]")
+        finally:
+            executor.shutdown(wait=False)
 
     def _get_answer(self) -> str:
         """Eingabe holen; bei leerem Ergebnis Hinweis ausgeben und wiederholen."""

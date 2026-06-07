@@ -96,9 +96,9 @@ def _level_bar(peak: float, width: int = 24) -> str:
 def _list_input_devices() -> None:
     """Alle verfügbaren Eingabegeräte tabellarisch auflisten."""
     hostapis = sd.query_hostapis()
-    wdm_ks_idx = next(
-        (i for i, h in enumerate(hostapis) if "WDM-KS" in h["name"]), -1
-    )
+    wdm_ks_idx = next((i for i, h in enumerate(hostapis) if "WDM-KS" in h["name"]), -1)
+    ds_idx = next((i for i, h in enumerate(hostapis) if "DirectSound" in h["name"]), -1)
+    low_prio = {wdm_ks_idx, ds_idx} - {-1}
     table = Table(box=box.SIMPLE, title="Verfügbare Mikrofone")
     table.add_column("Index", justify="right", style="dim")
     table.add_column("Name")
@@ -106,8 +106,8 @@ def _list_input_devices() -> None:
     for i, dev in enumerate(sd.query_devices()):
         if dev["max_input_channels"] > 0:
             api_name = hostapis[dev["hostapi"]]["name"]
-            if dev["hostapi"] == wdm_ks_idx:
-                table.add_row(str(i), f"[dim]{dev['name']}[/dim]", "[red]WDM-KS (nicht nutzbar)[/red]")
+            if dev["hostapi"] in low_prio:
+                table.add_row(str(i), f"[dim]{dev['name']}[/dim]", f"[red]{api_name} (eingeschränkt)[/red]")
             else:
                 table.add_row(str(i), dev["name"], api_name)
     console.print(table)

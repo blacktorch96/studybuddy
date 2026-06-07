@@ -106,15 +106,18 @@ def _find_input_device(preference: str | None = None) -> tuple[int, str]:
     """
     devices = sd.query_devices()
     hostapis = sd.query_hostapis()
-    wdm_ks_idx = next((i for i, h in enumerate(hostapis) if "WDM-KS" in h["name"]), -1)
     wasapi_idx = next((i for i, h in enumerate(hostapis) if "WASAPI" in h["name"]), -1)
+    wdm_ks_idx = next((i for i, h in enumerate(hostapis) if "WDM-KS" in h["name"]), -1)
+    ds_idx = next((i for i, h in enumerate(hostapis) if "DirectSound" in h["name"]), -1)
+
+    _LOW_PRIO = {wdm_ks_idx, ds_idx} - {-1}
 
     def _priority(dev: dict) -> int:
         if dev["hostapi"] == wasapi_idx:
             return 0
-        if dev["hostapi"] != wdm_ks_idx:
-            return 1
-        return 2
+        if dev["hostapi"] not in _LOW_PRIO:
+            return 1  # MME o. ä.
+        return 2  # WDM-KS / DirectSound als letzter Ausweg
 
     if preference is not None:
         if preference.isdigit():
@@ -138,8 +141,9 @@ def _find_input_device(preference: str | None = None) -> tuple[int, str]:
     if not candidates:
         raise RuntimeError("Kein Audio-Eingangsgerät gefunden.")
     idx, dev = candidates[0]
-    if dev["hostapi"] == wdm_ks_idx:
-        console.print("[yellow]⚠ Nur WDM-KS Geräte verfügbar — verwende Callback-Modus.[/yellow]")
+    if dev["hostapi"] in _LOW_PRIO:
+        api_name = hostapis[dev["hostapi"]]["name"]
+        console.print(f"[yellow]⚠ Nur {api_name}-Gerät verfügbar — eingeschränkte Kompatibilität.[/yellow]")
     return idx, dev["name"]
 
 

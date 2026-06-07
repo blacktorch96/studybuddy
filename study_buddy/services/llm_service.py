@@ -10,6 +10,8 @@ from study_buddy.models.domain import AnswerResult, Confidence, Question, Topic
 
 logger = logging.getLogger(__name__)
 
+_MAX_CONTENT_CHARS = 600  # Längere Abschnitte werden gekürzt
+
 _DIFFICULTY_HINT: dict[int, str] = {
     1: "Stufe 1 – Verständnis: Stelle eine direkte Frage zu Fakten, Definitionen oder Kernaussagen aus dem Text.",
     2: "Stufe 2 – Anwendung: Stelle eine Frage, die Zusammenhänge erklärt oder Konzepte miteinander verknüpft.",
@@ -61,13 +63,17 @@ class LLMService:
         self._model = model
         self._url = f"{base_url}/api/generate"
 
+    def warmup(self) -> None:
+        """Modell in Ollama vorladen — verhindert Kalt-Start-Verzögerung bei erster Frage."""
+        self._warmup()
+
     def generate_question(self, topic: Topic, asked: list[str], difficulty: int = 1) -> Question:
         """Eine neue Frage für das Topic generieren, Wiederholungen vermeiden."""
         asked_text = "\n".join(f"- {q}" for q in asked) if asked else "Keine"
         prompt = _QUESTION_PROMPT.format(
             difficulty_hint=_DIFFICULTY_HINT.get(difficulty, _DIFFICULTY_HINT[1]),
             title=topic.title,
-            content=topic.content,
+            content=_truncate(topic.content),
             asked=asked_text,
         )
         text = self._complete(prompt).strip()
@@ -78,12 +84,25 @@ class LLMService:
         """Nutzerantwort bewerten und Feedback generieren."""
         prompt = _EVAL_PROMPT.format(
             title=topic.title,
-            content=topic.content,
+            content=_truncate(topic.content),
             question=question.text,
             answer=answer,
         )
         raw = self._complete(prompt).strip()
         return _parse_eval(raw)
+
+    def _warmup(self) -> None:
+        """Leerer Request damit Ollama das Modell in den Speicher lädt."""
+        try:
+            t0 = time.perf_counter()
+            httpx.post(
+                self._url,
+                json={"model": self._model, "prompt": "", "stream": False, "num_predict": 1},
+                timeout=60.0,
+            )
+            logger.debug("Modell-Warmup: %.1f s", time.perf_counter() - t0)
+        except httpx.HTTPError:
+            pass  # Fehler beim Warmup sind nicht kritisch
 
     def _complete(self, prompt: str) -> str:
         """Einzelner synchroner Ollama-Request (kein Streaming)."""
@@ -99,6 +118,13 @@ class LLMService:
             return result
         except httpx.HTTPError as exc:
             raise RuntimeError(f"Ollama nicht erreichbar: {exc}") from exc
+
+
+def _truncate(text: str) -> str:
+    """Lerntext-Abschnitt auf _MAX_CONTENT_CHARS kürzen."""
+    if len(text) <= _MAX_CONTENT_CHARS:
+        return text
+    return text[:_MAX_CONTENT_CHARS] + " […]"
 
 
 def _parse_eval(raw: str) -> AnswerResult:
