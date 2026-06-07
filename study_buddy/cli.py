@@ -4,6 +4,7 @@ import logging
 
 import click
 
+from study_buddy.commands.audio import check_audio_command
 from study_buddy.commands.session import study_command
 
 
@@ -22,3 +23,4 @@ def main(ctx: click.Context, verbose: bool) -> None:
 
 
 main.add_command(study_command)
+main.add_command(check_audio_command)
