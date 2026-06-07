@@ -7,6 +7,7 @@ import time
 import httpx
 
 from study_buddy.models.domain import AnswerResult, Confidence, Question, Topic
+from study_buddy.output import console
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +115,8 @@ class LLMService:
             elapsed = time.perf_counter() - t0
             response.raise_for_status()
             result = response.json()["response"]
-            logger.debug("LLM Response-Time: %.1f s\nAntwort: %s", elapsed, result)
+            console.print(f"[dim]LLM: {elapsed:.1f} s[/dim]")
+            logger.debug("LLM Antwort: %s", result)
             return result
         except httpx.HTTPError as exc:
             raise RuntimeError(f"Ollama nicht erreichbar: {exc}") from exc
