@@ -38,6 +38,7 @@ class PiperTTS:
         """Text synthetisieren und blockierend abspielen.
 
         synthesize() gibt AudioChunk-Objekte zurück; audio_float_array ist float32 in [-1, 1].
+        Stille-Padding verhindert Abschneiden am Anfang (Stream-Init) und Ende (Puffer-Drain).
         """
         stripped = text.strip()
         if not stripped:
@@ -45,8 +46,12 @@ class PiperTTS:
         chunks = list(self._voice.synthesize(stripped))
         if not chunks:
             return
+        sample_rate = self._voice.config.sample_rate
         audio = np.concatenate([c.audio_float_array for c in chunks])
-        sd.play(audio, samplerate=self._voice.config.sample_rate)
+        silence_start = np.zeros(int(sample_rate * 0.30), dtype=np.float32)  # 300 ms
+        silence_end = np.zeros(int(sample_rate * 0.30), dtype=np.float32)    # 300 ms
+        audio = np.concatenate([silence_start, audio, silence_end])
+        sd.play(audio, samplerate=sample_rate)
         sd.wait()
 
     @property

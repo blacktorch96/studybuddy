@@ -15,6 +15,7 @@ from study_buddy.services.text_loader import load_topics
 
 _SIGNAL_QUIT = {"beenden", "stop", "quit", "exit", "q"}
 _SIGNAL_HINT = {"hinweis", "hint", "hilfe", "ich weiß es nicht", "ich weiss es nicht"}
+_PUNCT = str.maketrans("", "", ".,!?;:")
 
 
 class SessionService:
@@ -63,7 +64,7 @@ class SessionService:
             self._speak_fn(question.text)
 
             answer = self._get_answer()
-            lower = answer.strip().lower()
+            lower = answer.strip().lower().translate(_PUNCT)
 
             if lower in _SIGNAL_QUIT:
                 break
@@ -73,7 +74,7 @@ class SessionService:
                 console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
                 self._speak_fn(hint.text)
                 answer = self._get_answer()
-                lower = answer.strip().lower()
+                lower = answer.strip().lower().translate(_PUNCT)
                 if lower in _SIGNAL_QUIT:
                     break
 
