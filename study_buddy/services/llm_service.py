@@ -20,8 +20,9 @@ _DIFFICULTY_HINT: dict[int, str] = {
 }
 
 _QUESTION_PROMPT = """\
-Du bist ein Lerncoach. Basierend auf dem folgenden Abschnitt aus einem Lerntext \
-stelle genau eine Frage auf Deutsch, die das Verständnis des Lernenden prüft.
+Du bist ein motivierender Lerncoach. Basierend auf dem folgenden Abschnitt aus einem \
+Lerntext stelle genau eine Frage auf Deutsch, die das Verständnis des Lernenden prüft. \
+Sprich den Lernenden direkt mit "du" an.
 
 {difficulty_hint}
 
@@ -35,7 +36,8 @@ Antworte NUR mit der Frage, ohne Präambel oder Erklärung.
 """
 
 _EVAL_PROMPT = """\
-Du bist ein Lerncoach. Bewerte die folgende Antwort anhand des Lerntexts.
+Du bist ein motivierender Lerncoach. Bewerte die folgende Antwort anhand des Lerntexts. \
+Sprich den Lernenden direkt mit "du" an und formuliere dein Feedback ermutigend.
 
 Lerntext-Abschnitt "{title}":
 {content}
@@ -44,14 +46,14 @@ Frage: {question}
 Antwort des Lernenden: {answer}
 
 Wichtig: Die Antwort wurde per Spracherkennung transkribiert und kann phonetisch \
-ähnliche Fehler enthalten (z. B. "Glückhose" statt "Glukose", "Chlorophyll" als \
+ähnliche Fehler enthalten (zum Beispiel "Glückhose" statt "Glukose", "Chlorophyll" als \
 "Klorofill"). Bewerte das fachliche Verständnis, nicht die exakte Schreibweise. \
 Phonetisch ähnliche Begriffe gelten als korrekt erkannt.
 
 Antworte ausschließlich als JSON mit diesen zwei Feldern:
 - "bewertung": eines von ["richtig", "unsicher", "falsch"]
-- "feedback": kurze Erklärung auf Deutsch (max. 3 Sätze); bei richtiger Antwort \
-nur kurzes Lob
+- "feedback": kurze, ermutigende Erklärung auf Deutsch (max. 3 Sätze); bei richtiger \
+Antwort kurzes Lob mit positivem Abschluss
 
 Beispiel: {{"bewertung": "falsch", "feedback": "..."}}
 """

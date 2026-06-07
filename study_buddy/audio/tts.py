@@ -1,6 +1,7 @@
 """Sprachausgabe via Piper TTS (lokal, ONNX, Python-3.13-kompatibel)."""
 
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -11,6 +12,34 @@ from rich.progress import BarColumn, DownloadColumn, Progress, TransferSpeedColu
 from study_buddy.output import console
 
 _CACHE_DIR = Path.home() / ".cache" / "studybuddy" / "piper"
+
+_ABBREV: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bd\.h\.", re.IGNORECASE), "das heißt"),
+    (re.compile(r"\bz\.B\.", re.IGNORECASE), "zum Beispiel"),
+    (re.compile(r"\bu\.a\.", re.IGNORECASE), "unter anderem"),
+    (re.compile(r"\busw\.", re.IGNORECASE), "und so weiter"),
+    (re.compile(r"\bu\.s\.w\.", re.IGNORECASE), "und so weiter"),
+    (re.compile(r"\betc\.", re.IGNORECASE), "et cetera"),
+    (re.compile(r"\bca\.", re.IGNORECASE), "circa"),
+    (re.compile(r"\bvs\.", re.IGNORECASE), "versus"),
+    (re.compile(r"\bbzw\.", re.IGNORECASE), "beziehungsweise"),
+    (re.compile(r"\bggf\.", re.IGNORECASE), "gegebenenfalls"),
+    (re.compile(r"\binkl\.", re.IGNORECASE), "inklusive"),
+    (re.compile(r"\bexkl\.", re.IGNORECASE), "exklusive"),
+    (re.compile(r"\blt\.", re.IGNORECASE), "laut"),
+    (re.compile(r"\bm\.E\.", re.IGNORECASE), "meines Erachtens"),
+    (re.compile(r"\bv\.a\.", re.IGNORECASE), "vor allem"),
+    (re.compile(r"\bz\.T\.", re.IGNORECASE), "zum Teil"),
+    (re.compile(r"\bS\.\s*(\d+)", re.IGNORECASE), r"Seite \1"),
+    (re.compile(r"\bAbb\.\s*(\d+)", re.IGNORECASE), r"Abbildung \1"),
+]
+
+
+def _expand_abbreviations(text: str) -> str:
+    """Gebräuchliche Abkürzungen für natürliche Sprachausgabe ausschreiben."""
+    for pattern, replacement in _ABBREV:
+        text = pattern.sub(replacement, text)
+    return text
 DEFAULT_VOICE = "de_DE-thorsten-medium"
 _VOICES_JSON_URL = (
     "https://huggingface.co/rhasspy/piper-voices/resolve/main/voices.json?download=true"
@@ -40,7 +69,7 @@ class PiperTTS:
         synthesize() gibt AudioChunk-Objekte zurück; audio_float_array ist float32 in [-1, 1].
         Stille-Padding verhindert Abschneiden am Anfang (Stream-Init) und Ende (Puffer-Drain).
         """
-        stripped = text.strip()
+        stripped = _expand_abbreviations(text.strip())
         if not stripped:
             return
         chunks = list(self._voice.synthesize(stripped))
