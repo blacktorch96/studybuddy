@@ -56,6 +56,8 @@ class SessionState:
     correct_count: int = 0
     uncertain_count: int = 0
     wrong_count: int = 0
+    difficulty: int = 1  # 1 = Verständnis, 2 = Anwendung, 3 = Transfer
+    recent_results: list[Confidence] = field(default_factory=list)
 
     def record(self, result: AnswerResult) -> None:
         """Statistik aktualisieren."""
@@ -65,6 +67,19 @@ class SessionState:
             self.uncertain_count += 1
         else:
             self.wrong_count += 1
+
+    def adjust_difficulty(self, result: Confidence) -> None:
+        """Schwierigkeit nach Antwort anpassen.
+
+        3× richtig hintereinander → Stufe erhöhen; falsch → Stufe senken.
+        """
+        self.recent_results.append(result)
+        if len(self.recent_results) >= 3 and all(r == Confidence.CORRECT for r in self.recent_results[-3:]):
+            self.difficulty = min(3, self.difficulty + 1)
+            self.recent_results.clear()
+        elif result == Confidence.WRONG:
+            self.difficulty = max(1, self.difficulty - 1)
+            self.recent_results.clear()
 
     @property
     def total(self) -> int:

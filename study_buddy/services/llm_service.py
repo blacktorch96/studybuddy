@@ -10,9 +10,17 @@ from study_buddy.models.domain import AnswerResult, Confidence, Question, Topic
 
 logger = logging.getLogger(__name__)
 
+_DIFFICULTY_HINT: dict[int, str] = {
+    1: "Stufe 1 – Verständnis: Stelle eine direkte Frage zu Fakten, Definitionen oder Kernaussagen aus dem Text.",
+    2: "Stufe 2 – Anwendung: Stelle eine Frage, die Zusammenhänge erklärt oder Konzepte miteinander verknüpft.",
+    3: "Stufe 3 – Transfer: Stelle eine anspruchsvolle Frage mit Vergleichen, kritischem Denken oder Übertragung auf neue Situationen.",
+}
+
 _QUESTION_PROMPT = """\
 Du bist ein Lerncoach. Basierend auf dem folgenden Abschnitt aus einem Lerntext \
 stelle genau eine Frage auf Deutsch, die das Verständnis des Lernenden prüft.
+
+{difficulty_hint}
 
 Abschnitt "{title}":
 {content}
@@ -48,16 +56,18 @@ class LLMService:
         self._model = model
         self._url = f"{base_url}/api/generate"
 
-    def generate_question(self, topic: Topic, asked: list[str]) -> Question:
+    def generate_question(self, topic: Topic, asked: list[str], difficulty: int = 1) -> Question:
         """Eine neue Frage für das Topic generieren, Wiederholungen vermeiden."""
         asked_text = "\n".join(f"- {q}" for q in asked) if asked else "Keine"
         prompt = _QUESTION_PROMPT.format(
+            difficulty_hint=_DIFFICULTY_HINT.get(difficulty, _DIFFICULTY_HINT[1]),
             title=topic.title,
             content=topic.content,
             asked=asked_text,
         )
         text = self._complete(prompt).strip()
-        return Question(topic_title=topic.title, text=text)
+        difficulty_label = {1: "Verständnis", 2: "Anwendung", 3: "Transfer"}.get(difficulty, "Verständnis")
+        return Question(topic_title=topic.title, text=text, difficulty=difficulty_label)
 
     def evaluate_answer(self, topic: Topic, question: Question, answer: str) -> AnswerResult:
         """Nutzerantwort bewerten und Feedback generieren."""

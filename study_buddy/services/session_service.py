@@ -16,6 +16,7 @@ from study_buddy.services.text_loader import load_topics
 _SIGNAL_QUIT = {"beenden", "stop", "quit", "exit", "q"}
 _SIGNAL_HINT = {"hinweis", "hint", "hilfe", "ich weiß es nicht", "ich weiss es nicht"}
 _PUNCT = str.maketrans("", "", ".,!?;:")
+_DIFFICULTY_LABEL = {1: "Verständnis", 2: "Anwendung", 3: "Transfer"}
 
 
 class SessionService:
@@ -56,10 +57,11 @@ class SessionService:
         """Hauptschleife: Frage → Antwort → Feedback → nächste Frage."""
         while True:
             topic = _pick_topic(state.topics)
-            question = self._llm.generate_question(topic, state.asked_questions)
+            question = self._llm.generate_question(topic, state.asked_questions, state.difficulty)
             state.asked_questions.append(question.text)
 
-            console.print(f"\n[bold cyan]Frage:[/bold cyan] {question.text}")
+            label = _DIFFICULTY_LABEL[state.difficulty]
+            console.print(f"\n[bold cyan]Frage[/bold cyan] [dim](Stufe {state.difficulty} – {label}):[/dim] {question.text}")
             console.print("[dim](Antwort eingeben/sprechen, 'hinweis' für Tipp, 'beenden' zum Beenden)[/dim]")
             self._speak_fn(question.text)
 
@@ -81,9 +83,16 @@ class SessionService:
             result = self._llm.evaluate_answer(topic, question, answer)
             topic.confidence = result.confidence
             state.record(result)
+            prev_difficulty = state.difficulty
+            state.adjust_difficulty(result.confidence)
 
             _show_feedback(result.confidence, result.feedback)
             self._speak_fn(result.feedback)
+
+            if state.difficulty != prev_difficulty:
+                label = _DIFFICULTY_LABEL[state.difficulty]
+                direction = "↑" if state.difficulty > prev_difficulty else "↓"
+                console.print(f"[dim]{direction} Schwierigkeit jetzt: Stufe {state.difficulty} – {label}[/dim]")
 
     def _get_answer(self) -> str:
         """Eingabe holen; bei leerem Ergebnis Hinweis ausgeben und wiederholen."""
@@ -106,7 +115,7 @@ class SessionService:
             console.print(f"[yellow]Schwache Themen aus letzter Session:[/yellow] {names}")
 
     def _summarize(self, state: SessionState) -> None:
-        """Session-Zusammenfassung als Rich-Tabelle ausgeben."""
+        """Session-Zusammenfassung als Rich-Tabelle ausgeben und sprechen."""
         if state.total == 0:
             console.print("[dim]Keine Fragen beantwortet.[/dim]")
             return
@@ -118,14 +127,22 @@ class SessionService:
         table.add_row("[yellow]Unsicher[/yellow]", str(state.uncertain_count))
         table.add_row("[red]Falsch[/red]", str(state.wrong_count))
         table.add_row("Gesamt", str(state.total))
+        table.add_row("Erreichte Schwierigkeit", _DIFFICULTY_LABEL[state.difficulty])
         console.print(table)
 
         still_weak = weak_topics(state.topics)
         if still_weak:
             names = ", ".join(t.title for t in still_weak)
             console.print(f"[yellow]Noch offen:[/yellow] {names}")
+            spoken = (
+                f"Session abgeschlossen. {state.total} Fragen, {state.correct_count} richtig. "
+                f"Noch nicht sicher: {names}."
+            )
         else:
             console.print("[green]Alle Themen sicher![/green]")
+            spoken = f"Sehr gut! Alle Themen sicher. {state.total} Fragen, {state.correct_count} richtig."
+
+        self._speak_fn(spoken)
 
 
 def _pick_topic(topics: list[Topic]) -> Topic:
