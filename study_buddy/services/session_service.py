@@ -25,10 +25,12 @@ class SessionService:
         lerntext_path: Path,
         llm: LLMService,
         input_fn: Callable[[], str] | None = None,
+        speak_fn: Callable[[str], None] | None = None,
     ) -> None:
         self._path = lerntext_path
         self._llm = llm
         self._input_fn = input_fn or _read_input
+        self._speak_fn: Callable[[str], None] = speak_fn or (lambda _: None)
 
     def run(self) -> None:
         """Session starten und bis zum Beenden-Signal laufen lassen."""
@@ -58,6 +60,7 @@ class SessionService:
 
             console.print(f"\n[bold cyan]Frage:[/bold cyan] {question.text}")
             console.print("[dim](Antwort eingeben/sprechen, 'hinweis' für Tipp, 'beenden' zum Beenden)[/dim]")
+            self._speak_fn(question.text)
 
             answer = self._input_fn()
             lower = answer.strip().lower()
@@ -68,6 +71,7 @@ class SessionService:
             if lower in _SIGNAL_HINT:
                 hint = self._llm.generate_question(topic, [question.text + " (gib nur einen Hinweis)"])
                 console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
+                self._speak_fn(hint.text)
                 answer = self._input_fn()
                 lower = answer.strip().lower()
                 if lower in _SIGNAL_QUIT:
@@ -78,6 +82,7 @@ class SessionService:
             state.record(result)
 
             _show_feedback(result.confidence, result.feedback)
+            self._speak_fn(result.feedback)
 
     def _greet(self, topics: list[Topic]) -> None:
         """Begrüßung mit Hinweis auf schwache Themen."""

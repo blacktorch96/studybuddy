@@ -34,10 +34,13 @@ uv run studybuddy study mein-lerntext.md --whisper-model small --audio-device Ja
 |---|---|---|
 | `--model` | `gemma4:12b` | Ollama-Modell für Fragen und Bewertung |
 | `--ollama-url` | `http://localhost:11434` | Ollama-API-Adresse |
-| `--text-mode` | aus | Tastatureingabe statt Mikrofon |
+| `--text-mode` | aus | Tastatureingabe statt Mikrofon (kein Audio) |
 | `--whisper-model` | `base` | Whisper-Modellgröße: `tiny` / `base` / `small` / `medium` / `large` |
 | `--whisper-device` | `cuda` | Whisper-Rechengerät: `cuda` oder `cpu` |
 | `--audio-device` | automatisch | Mikrofon: Name (Teilstring) oder Index, z. B. `Jabra` oder `21` |
+| `--no-tts` | aus | Sprachausgabe deaktivieren |
+| `--tts-speaker` | `Claribel Dervla` | XTTS-v2 Sprecher-Name |
+| `--tts-device` | `cuda` | TTS-Rechengerät: `cuda` oder `cpu` |
 
 ### Steuerung während der Session
 
@@ -87,16 +90,16 @@ study_buddy/
 │   ├── session.py            # `study`-Command
 │   └── audio.py              # `check-audio`-Command
 ├── audio/
-│   └── stt.py                # FasterWhisperSTT — PTT-Aufnahme + Transkription
+│   ├── stt.py                # FasterWhisperSTT — PTT-Aufnahme + Transkription
+│   └── tts.py                # CoquiTTS — XTTS-v2 Sprachausgabe
 ├── models/domain.py          # Datenmodelle (Confidence, Topic, SessionState)
 └── services/
     ├── text_loader.py        # Lerntext → Topics
     ├── progress_service.py   # JSON-Fortschritt laden/speichern
     ├── llm_service.py        # Ollama: Fragen generieren + Antworten bewerten
-    └── session_service.py    # Session-Loop (input_fn austauschbar)
+    └── session_service.py    # Session-Loop (input_fn + speak_fn austauschbar)
 ```
 
 ## Roadmap
 
-- **Slice 3:** Audio-Ausgabe — Kokoro TTS (lokal, neural)
 - **Slice 4:** Schwierigkeitsanpassung + Session-Zusammenfassung per Sprache
