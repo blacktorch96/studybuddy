@@ -12,7 +12,16 @@ dependencies = [
     "numpy>=1.26",
     "faster-whisper>=1.0",
     "pynput>=1.7",
+    "torch>=2.11",
 ]
 
 [project.scripts]
 studybuddy = "study_buddy.cli:main"
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url  = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
