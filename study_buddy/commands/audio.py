@@ -113,6 +113,27 @@ def _list_input_devices() -> None:
     console.print(table)
 
 
+@click.command("list-audio")
+def list_audio_command() -> None:
+    """Verfügbare Audio-Geräte auflisten (Eingabe und Ausgabe)."""
+    _list_input_devices()
+    _list_output_devices()
+
+
+def _list_output_devices() -> None:
+    """Alle verfügbaren Ausgabegeräte tabellarisch auflisten."""
+    hostapis = sd.query_hostapis()
+    table = Table(box=box.SIMPLE, title="Verfügbare Ausgabegeräte")
+    table.add_column("Index", justify="right", style="dim")
+    table.add_column("Name")
+    table.add_column("Host-API", style="dim")
+    for i, dev in enumerate(sd.query_devices()):
+        if dev["max_output_channels"] > 0:
+            api_name = hostapis[dev["hostapi"]]["name"]
+            table.add_row(str(i), dev["name"], api_name)
+    console.print(table)
+
+
 @click.command("list-tts-speakers")
 @click.option("--lang", default="de_DE", show_default=True, help="Sprachfilter, z. B. 'de_DE' oder 'en_US'. Leer lassen für alle.")
 @click.option("--all", "show_all", is_flag=True, default=False, help="Alle Sprachen anzeigen")

@@ -28,7 +28,12 @@ uv run studybuddy study mein-lerntext.md --text-mode
 
 # Spezifisches Whisper-Modell und Mikrofon
 uv run studybuddy study mein-lerntext.md --whisper-model small --audio-device Jabra
+
+# LLM-Prompts und Antwortzeiten anzeigen
+uv run studybuddy -v study mein-lerntext.md
 ```
+
+**Optionen `study`-Command:**
 
 | Option | Standard | Beschreibung |
 |---|---|---|
@@ -41,6 +46,13 @@ uv run studybuddy study mein-lerntext.md --whisper-model small --audio-device Ja
 | `--no-tts` | aus | Sprachausgabe deaktivieren |
 | `--tts-voice` | `de_DE-thorsten-medium` | Piper-Stimme (beim ersten Start heruntergeladen) |
 
+**Globale Optionen (vor dem Subcommand):**
+
+| Option | Beschreibung |
+|---|---|
+| `-v`, `--verbose` | Debug-Logging: zeigt LLM-Prompts und Response-Zeiten |
+| `--version` | Versionsnummer ausgeben |
+
 ### Steuerung während der Session
 
 | Aktion | Audio-Modus | Text-Modus |
@@ -50,9 +62,23 @@ uv run studybuddy study mein-lerntext.md --whisper-model small --audio-device Ja
 | Session beenden | „beenden" sprechen oder Q/Esc | `beenden` / `q` tippen |
 | Sofortabbruch | Ctrl+C | Ctrl+C |
 
+Wird im Audio-Modus kein Text erkannt, erscheint eine Hinweismeldung und die Aufnahme kann sofort neu gestartet werden.
+
+### Audio-Geräte auflisten
+
+```bash
+uv run studybuddy list-audio
+```
+
+Gibt alle verfügbaren Eingabe- und Ausgabegeräte mit Index und Host-API aus. WDM-KS-Geräte werden rot markiert (nur Callback-Modus, nicht als `--audio-device` geeignet). Den Index direkt als `--audio-device` verwenden:
+
+```bash
+uv run studybuddy study mein-lerntext.md --audio-device 3
+```
+
 ### Mikrofon-Diagnose
 
-Wenn kein Spracheingabe erkannt wird:
+Wenn keine Spracheingabe erkannt wird:
 
 ```bash
 # Alle Mikrofone auflisten + Pegel 3 Sekunden messen
