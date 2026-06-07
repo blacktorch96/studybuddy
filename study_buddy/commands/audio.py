@@ -1,5 +1,7 @@
 """Click-Command `check-audio` — Mikrofon-Diagnose und Pegel-Test."""
 
+import queue as _queue
+
 import numpy as np
 import sounddevice as sd
 import click
@@ -53,16 +55,25 @@ def check_audio_command(audio_device: str | None) -> None:
 
 
 def _record_peaks(device_idx: int) -> list[float]:
-    """Kurzaufnahme in CHUNK_S-Blöcken, Peak-dBFS je Block zurückgeben."""
+    """Kurzaufnahme via Callback, Peak-dBFS je CHUNK_S-Block zurückgeben."""
     chunk_samples = int(_SAMPLE_RATE * _CHUNK_S)
     n_chunks = int(_DURATION / _CHUNK_S)
-    peaks: list[float] = []
+    chunk_q: _queue.Queue[np.ndarray] = _queue.Queue()
 
+    def _cb(indata: np.ndarray, _f: int, _t: object, _s: object) -> None:
+        chunk_q.put(indata.copy())
+
+    peaks: list[float] = []
     with sd.InputStream(
-        device=device_idx, samplerate=_SAMPLE_RATE, channels=1, dtype="float32"
-    ) as stream:
+        device=device_idx,
+        samplerate=_SAMPLE_RATE,
+        channels=1,
+        dtype="float32",
+        blocksize=chunk_samples,
+        callback=_cb,
+    ):
         for _ in range(n_chunks):
-            data, _ = stream.read(chunk_samples)
+            data = chunk_q.get(timeout=_CHUNK_S + 1.0)
             peak = float(np.max(np.abs(data)))
             dbfs = float(20 * np.log10(peak + 1e-9))
             peaks.append(dbfs)
@@ -84,12 +95,21 @@ def _level_bar(peak: float, width: int = 24) -> str:
 
 def _list_input_devices() -> None:
     """Alle verfügbaren Eingabegeräte tabellarisch auflisten."""
+    hostapis = sd.query_hostapis()
+    wdm_ks_idx = next(
+        (i for i, h in enumerate(hostapis) if "WDM-KS" in h["name"]), -1
+    )
     table = Table(box=box.SIMPLE, title="Verfügbare Mikrofone")
     table.add_column("Index", justify="right", style="dim")
     table.add_column("Name")
+    table.add_column("Host-API", style="dim")
     for i, dev in enumerate(sd.query_devices()):
         if dev["max_input_channels"] > 0:
-            table.add_row(str(i), dev["name"])
+            api_name = hostapis[dev["hostapi"]]["name"]
+            if dev["hostapi"] == wdm_ks_idx:
+                table.add_row(str(i), f"[dim]{dev['name']}[/dim]", "[red]WDM-KS (nicht nutzbar)[/red]")
+            else:
+                table.add_row(str(i), dev["name"], api_name)
     console.print(table)
 
 

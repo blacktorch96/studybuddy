@@ -73,15 +73,18 @@ class FasterWhisperSTT:
 
             console.print("[red]● Aufnahme läuft...[/red]")
 
+            def _cb(indata: np.ndarray, _f: int, _t: object, _s: object) -> None:
+                frames.append(indata.copy())
+
             with sd.InputStream(
                 device=self._audio_device_idx,
                 samplerate=self.SAMPLE_RATE,
                 channels=1,
                 dtype="float32",
-            ) as stream:
+                callback=_cb,
+            ):
                 while not released.is_set():
-                    chunk, _ = stream.read(1024)
-                    frames.append(chunk.copy())
+                    time.sleep(0.02)
         finally:
             listener.stop()
 
@@ -97,11 +100,21 @@ class FasterWhisperSTT:
 
 
 def _find_input_device(preference: str | None = None) -> tuple[int, str]:
-    """Audio-Eingang per Name (Teilstring) oder Index-String suchen, sonst ersten nehmen.
+    """Audio-Eingang suchen. Präferenz: WASAPI > andere > WDM-KS (letzter Ausweg).
 
     Nötig weil PortAudio auf Windows keinen Default-Device (-1) liefert.
     """
     devices = sd.query_devices()
+    hostapis = sd.query_hostapis()
+    wdm_ks_idx = next((i for i, h in enumerate(hostapis) if "WDM-KS" in h["name"]), -1)
+    wasapi_idx = next((i for i, h in enumerate(hostapis) if "WASAPI" in h["name"]), -1)
+
+    def _priority(dev: dict) -> int:
+        if dev["hostapi"] == wasapi_idx:
+            return 0
+        if dev["hostapi"] != wdm_ks_idx:
+            return 1
+        return 2
 
     if preference is not None:
         if preference.isdigit():
@@ -118,10 +131,16 @@ def _find_input_device(preference: str | None = None) -> tuple[int, str]:
             return matches[0]
         raise RuntimeError(f"Audio-Eingang '{preference}' nicht gefunden.")
 
-    for idx, dev in enumerate(devices):
-        if dev["max_input_channels"] > 0:
-            return idx, dev["name"]
-    raise RuntimeError("Kein Audio-Eingangsgerät gefunden.")
+    candidates = sorted(
+        [(i, d) for i, d in enumerate(devices) if d["max_input_channels"] > 0],
+        key=lambda x: _priority(x[1]),
+    )
+    if not candidates:
+        raise RuntimeError("Kein Audio-Eingangsgerät gefunden.")
+    idx, dev = candidates[0]
+    if dev["hostapi"] == wdm_ks_idx:
+        console.print("[yellow]⚠ Nur WDM-KS Geräte verfügbar — verwende Callback-Modus.[/yellow]")
+    return idx, dev["name"]
 
 
 def find_output_device() -> str | None:

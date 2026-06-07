@@ -9,15 +9,18 @@ dependencies = [
     "rich>=13.0",
     "httpx>=0.27",
     "sounddevice>=0.4",
-    "numpy>=1.26",
+    "numpy>=2.0",
     "faster-whisper>=1.0",
     "pynput>=1.7",
     "torch>=2.11",
-    "piper-tts>=2023.11.14.2",
+    "piper-tts>=1.0",
 ]
 
 [project.scripts]
 studybuddy = "study_buddy.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["study_buddy*"]
 
 [[tool.uv.index]]
 name = "pytorch-cu128"

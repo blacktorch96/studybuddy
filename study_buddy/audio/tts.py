@@ -1,16 +1,20 @@
 """Sprachausgabe via Piper TTS (lokal, ONNX, Python-3.13-kompatibel)."""
 
-import io
-import wave
+import json
 from pathlib import Path
 
+import httpx
 import numpy as np
 import sounddevice as sd
+from rich.progress import BarColumn, DownloadColumn, Progress, TransferSpeedColumn
 
 from study_buddy.output import console
 
 _CACHE_DIR = Path.home() / ".cache" / "studybuddy" / "piper"
 DEFAULT_VOICE = "de_DE-thorsten-medium"
+_VOICES_JSON_URL = (
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/voices.json?download=true"
+)
 
 
 class PiperTTS:
@@ -31,52 +35,80 @@ class PiperTTS:
         self._voice_name = voice_name
 
     def speak(self, text: str) -> None:
-        """Text synthetisieren und blockierend über Standard-Audioausgabe abspielen."""
+        """Text synthetisieren und blockierend abspielen.
+
+        synthesize() gibt AudioChunk-Objekte zurück; audio_float_array ist float32 in [-1, 1].
+        """
         stripped = text.strip()
         if not stripped:
             return
-        wav_io = io.BytesIO()
-        with wave.open(wav_io, "wb") as wf:
-            self._voice.synthesize(stripped, wf)
-        wav_io.seek(0)
-        with wave.open(wav_io, "r") as wf:
-            sr = wf.getframerate()
-            raw = wf.readframes(wf.getnframes())
-        audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-        sd.play(audio, samplerate=sr)
+        chunks = list(self._voice.synthesize(stripped))
+        if not chunks:
+            return
+        audio = np.concatenate([c.audio_float_array for c in chunks])
+        sd.play(audio, samplerate=self._voice.config.sample_rate)
         sd.wait()
 
     @property
     def voice_name(self) -> str:
-        """Name der aktuell geladenen Stimme."""
+        """Name der geladenen Stimme."""
         return self._voice_name
 
 
 def _ensure_voice(voice_name: str) -> Path:
-    """Stimmdatei aus Cache laden oder via piper.download herunterladen."""
-    from piper.download import ensure_voice_exists, find_voice, get_voices
-
-    try:
-        model_path, _ = find_voice(voice_name, [_CACHE_DIR])
+    """Stimmdatei aus Cache laden, sonst herunterladen."""
+    model_path = _CACHE_DIR / f"{voice_name}.onnx"
+    config_path = _CACHE_DIR / f"{voice_name}.onnx.json"
+    if model_path.exists() and config_path.exists():
         return model_path
-    except ValueError:
-        pass
-
-    console.print(f"[dim]Stimme '{voice_name}' nicht im Cache — lade herunter...[/dim]")
-    voices_info = get_voices(_CACHE_DIR, update_voices=True)
-    ensure_voice_exists(voice_name, [_CACHE_DIR], _CACHE_DIR, voices_info)
-    model_path, _ = find_voice(voice_name, [_CACHE_DIR])
+    _download_voice_files(voice_name)
     return model_path
 
 
+def _download_voice_files(voice_name: str) -> None:
+    """Stimmdateien (.onnx + .onnx.json) via Piper-URL herunterladen."""
+    from piper.download_voices import URL_FORMAT, VOICE_PATTERN
+
+    m = VOICE_PATTERN.match(voice_name)
+    if not m:
+        raise RuntimeError(
+            f"Ungültiger Stimm-Name '{voice_name}'. "
+            "Format: '<sprache>-<name>-<qualität>', z. B. 'de_DE-thorsten-medium'"
+        )
+    fmt = {
+        "lang_family": m.group("lang_family"),
+        "lang_code": f"{m.group('lang_family')}_{m.group('lang_region')}",
+        "voice_name": m.group("voice_name"),
+        "voice_quality": m.group("voice_quality"),
+    }
+    for ext in (".onnx", ".onnx.json"):
+        dest = _CACHE_DIR / f"{voice_name}{ext}"
+        if not dest.exists():
+            _download_file(URL_FORMAT.format(extension=ext, **fmt), dest)
+
+
+def _download_file(url: str, dest: Path) -> None:
+    """Datei mit Rich-Fortschrittsbalken herunterladen."""
+    with Progress(BarColumn(), DownloadColumn(), TransferSpeedColumn(), console=console) as progress:
+        task = progress.add_task(dest.name, total=None)
+        with httpx.stream("GET", url, follow_redirects=True, timeout=120.0) as resp:
+            resp.raise_for_status()
+            total = int(resp.headers.get("content-length", 0)) or None
+            progress.update(task, total=total)
+            with open(dest, "wb") as f:
+                for chunk in resp.iter_bytes(chunk_size=8192):
+                    f.write(chunk)
+                    progress.advance(task, len(chunk))
+
+
 def list_voices(lang_prefix: str = "de_DE") -> list[str]:
-    """Verfügbare Piper-Stimmen auflisten (gefiltert nach lang_prefix).
+    """Verfügbare Piper-Stimmen abrufen und nach lang_prefix filtern.
 
-    Erfordert beim ersten Aufruf eine Internetverbindung zum Abruf der Stimmliste.
+    Erfordert beim Aufruf eine Internetverbindung.
     """
-    from piper.download import get_voices
-
     _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    voices_info = get_voices(_CACHE_DIR, update_voices=True)
+    resp = httpx.get(_VOICES_JSON_URL, follow_redirects=True, timeout=30.0)
+    resp.raise_for_status()
+    voices_info = resp.json()
     names = sorted(k for k in voices_info if k.startswith(lang_prefix))
     return names if names else sorted(voices_info.keys())
