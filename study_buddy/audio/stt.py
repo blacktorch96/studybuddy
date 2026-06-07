@@ -15,6 +15,7 @@ _SILENCE_SECS = 1.5     # Stille-Dauer bis Aufnahme endet
 _MIN_SPEECH_SECS = 0.3  # Kürzer → als Rauschen verworfen
 _MAX_SPEECH_SECS = 30.0
 _CHUNK_SECS = 0.1       # VAD-Blockgröße
+_CMD_PREFIX = "Beenden. Hinweis. Stop."  # Signalwörter immer im Prompt
 
 
 class FasterWhisperSTT:
@@ -121,7 +122,8 @@ def _record_vad(
         return ""
     audio = np.concatenate(frames).flatten()
     console.print("[dim]Transkribiere...[/dim]")
-    segments, _ = model.transcribe(audio, language="de", initial_prompt=context)
+    prompt = f"{_CMD_PREFIX} {context}".strip() if context else _CMD_PREFIX
+    segments, _ = model.transcribe(audio, language="de", initial_prompt=prompt)
     transcript = " ".join(seg.text for seg in segments).strip()
     console.print(f"[dim]>[/dim] {transcript}")
     return transcript
