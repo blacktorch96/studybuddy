@@ -91,3 +91,25 @@ def _list_input_devices() -> None:
         if dev["max_input_channels"] > 0:
             table.add_row(str(i), dev["name"])
     console.print(table)
+
+
+@click.command("list-tts-speakers")
+@click.option("--lang", default="de_DE", show_default=True, help="Sprachfilter, z. B. 'de_DE' oder 'en_US'. Leer lassen für alle.")
+@click.option("--all", "show_all", is_flag=True, default=False, help="Alle Sprachen anzeigen")
+def list_tts_speakers_command(lang: str, show_all: bool) -> None:
+    """Verfügbare Piper-Stimmen auflisten (erfordert Internetverbindung beim ersten Abruf)."""
+    from study_buddy.audio.tts import list_voices
+
+    prefix = "" if show_all else lang
+    try:
+        voices = list_voices(lang_prefix=prefix)
+    except Exception as exc:
+        raise click.ClickException(f"Stimmliste konnte nicht geladen werden: {exc}") from exc
+
+    title = f"Piper-Stimmen ({len(voices)})" + ("" if show_all else f" — Filter: {lang}")
+    table = Table(box=box.SIMPLE, title=title)
+    table.add_column("Stimme")
+    for name in voices:
+        table.add_row(name)
+    console.print(table)
+    console.print("[dim]Verwendung: studybuddy study <datei> --tts-voice <stimme>[/dim]")

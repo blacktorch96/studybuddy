@@ -3,12 +3,16 @@
 ## [Unreleased]
 
 ### Added
-- Slice 3: Audio-Ausgabe via Coqui XTTS-v2 (TTS)
-- `study_buddy/audio/tts.py` — `CoquiTTS` mit `speak(text)` über sounddevice
+- Slice 3: Audio-Ausgabe via Piper TTS (lokal, ONNX, Python-3.13-kompatibel)
+- `study_buddy/audio/tts.py` — `PiperTTS` mit automatischem Stimm-Download und `speak(text)` via sounddevice
 - `--no-tts` Flag zum Deaktivieren der Sprachausgabe
-- `--tts-speaker` und `--tts-device` CLI-Optionen
+- `--tts-voice` CLI-Option (Standard: `de_DE-thorsten-medium`)
+- `list-tts-speakers` Command: Piper-Stimmen auflisten mit `--lang`-Filter
 - Output-Strategie in `SessionService` austauschbar (`speak_fn: Callable[[str], None]`)
 - Fragen, Hinweise und Feedback werden nun laut vorgelesen
+
+### Changed
+- TTS-Engine von Coqui XTTS-v2 auf Piper gewechselt (Coqui unterstützt Python ≥ 3.12 nicht)
 
 ## [0.2.0] — 2026-06-07
 

@@ -39,8 +39,7 @@ uv run studybuddy study mein-lerntext.md --whisper-model small --audio-device Ja
 | `--whisper-device` | `cuda` | Whisper-Rechengerät: `cuda` oder `cpu` |
 | `--audio-device` | automatisch | Mikrofon: Name (Teilstring) oder Index, z. B. `Jabra` oder `21` |
 | `--no-tts` | aus | Sprachausgabe deaktivieren |
-| `--tts-speaker` | `Claribel Dervla` | XTTS-v2 Sprecher-Name |
-| `--tts-device` | `cuda` | TTS-Rechengerät: `cuda` oder `cpu` |
+| `--tts-voice` | `de_DE-thorsten-medium` | Piper-Stimme (beim ersten Start heruntergeladen) |
 
 ### Steuerung während der Session
 
@@ -91,7 +90,7 @@ study_buddy/
 │   └── audio.py              # `check-audio`-Command
 ├── audio/
 │   ├── stt.py                # FasterWhisperSTT — PTT-Aufnahme + Transkription
-│   └── tts.py                # CoquiTTS — XTTS-v2 Sprachausgabe
+│   └── tts.py                # PiperTTS — Piper ONNX Sprachausgabe
 ├── models/domain.py          # Datenmodelle (Confidence, Topic, SessionState)
 └── services/
     ├── text_loader.py        # Lerntext → Topics

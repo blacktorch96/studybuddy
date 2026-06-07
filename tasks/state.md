@@ -17,7 +17,7 @@
 | LLM-Service       | ✅ fertig  | Ollama + gemma4:12b, konfigurierbar        |
 | Session-Service   | ✅ fertig  | Text-Modus, Slice 1                        |
 | STT (Whisper)     | ✅ fertig  | faster-whisper, PTT (Space), Q/Esc=Quit    |
-| TTS (XTTS-v2)     | ✅ fertig  | Coqui XTTS-v2, Sprecher konfigurierbar     |
+| TTS (Piper)       | ✅ fertig  | Piper ONNX, de_DE-thorsten-medium default  |
 | Keyboard-Control  | ✅ fertig  | Space = PTT, Q/Esc = Beenden (via pynput)  |
 
 ---
@@ -32,7 +32,7 @@ keine
 
 - Text-only MVP zuerst, Audio schrittweise (Thin Vertical Slice)
 - Whisper-Modell als CLI-Option konfigurierbar (kein fester Default)
-- TTS: Coqui XTTS-v2 (lokal, neural, mehrsprachig; Kokoro hat kein Deutsch)
+- TTS: Piper (lokal, ONNX; Kokoro kein Deutsch, Coqui nicht Python 3.13 kompatibel)
 - Steuerung: Keyboard-Hotkeys + Sprach-Signalwörter
 - Fortschritt: JSON-Datei im Verzeichnis des Lerntexts
 - LLM: Ollama lokal, Modell konfigurierbar (Default: gemma4:12b)

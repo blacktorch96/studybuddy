@@ -13,8 +13,7 @@ dependencies = [
     "faster-whisper>=1.0",
     "pynput>=1.7",
     "torch>=2.11",
-    "torchaudio>=2.11",
-    "TTS>=0.22",
+    "piper-tts>=2023.11.14.2",
 ]
 
 [project.scripts]
@@ -27,4 +26,3 @@ explicit = true
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu128" }
-torchaudio = { index = "pytorch-cu128" }

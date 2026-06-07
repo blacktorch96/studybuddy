@@ -19,8 +19,7 @@ from study_buddy.services.session_service import SessionService
 @click.option("--whisper-device", default="cuda", show_default=True, help="Whisper-Device (cuda/cpu)")
 @click.option("--audio-device", default=None, help="Audio-Eingang: Name (Teilstring) oder Index, z. B. 'Jabra' oder '21'")
 @click.option("--no-tts", is_flag=True, default=False, help="Sprachausgabe deaktivieren")
-@click.option("--tts-speaker", default="Claribel Dervla", show_default=True, help="XTTS-Sprecher-Name")
-@click.option("--tts-device", default="cuda", show_default=True, help="TTS-Device (cuda/cpu)")
+@click.option("--tts-voice", default="de_DE-thorsten-medium", show_default=True, help="Piper-Stimme, z. B. 'de_DE-thorsten-medium'")
 @click.pass_obj
 def study_command(
     obj: dict,
@@ -32,8 +31,7 @@ def study_command(
     whisper_device: str,
     audio_device: str | None,
     no_tts: bool,
-    tts_speaker: str,
-    tts_device: str,
+    tts_voice: str,
 ) -> None:
     """Lernsession mit LERNTEXT starten."""
     input_fn = None
@@ -53,16 +51,16 @@ def study_command(
             raise click.ClickException(str(exc)) from exc
 
         if not no_tts:
-            from study_buddy.audio.tts import CoquiTTS
+            from study_buddy.audio.tts import PiperTTS
             try:
-                tts = CoquiTTS(speaker=tts_speaker, gpu=(tts_device == "cuda"))
+                tts = PiperTTS(voice_name=tts_voice)
                 speak_fn = tts.speak
             except Exception as exc:
                 err_console.print(f"[yellow]⚠ TTS-Initialisierung fehlgeschlagen: {exc}[/yellow]")
                 err_console.print("[dim]Session läuft ohne Sprachausgabe weiter.[/dim]")
 
         output_name = find_output_device()
-        _show_audio_info(stt.input_device_name, output_name, tts_speaker if speak_fn else None)
+        _show_audio_info(stt.input_device_name, output_name, tts_voice if speak_fn else None)
         input_fn = stt.record_and_transcribe
     else:
         console.print("[dim]Text-Modus aktiv — kein Audio.[/dim]")
@@ -87,7 +85,7 @@ def _show_audio_info(input_name: str, output_name: str | None, tts_speaker: str 
     else:
         table.add_row("Ausgabe:", "[yellow]⚠ kein Ausgabegerät gefunden[/yellow]")
     if tts_speaker:
-        table.add_row("TTS-Sprecher:", tts_speaker)
+        table.add_row("TTS-Stimme:", tts_speaker)
     else:
-        table.add_row("TTS-Sprecher:", "[dim]deaktiviert[/dim]")
+        table.add_row("TTS-Stimme:", "[dim]deaktiviert[/dim]")
     console.print(table)
