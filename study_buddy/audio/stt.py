@@ -34,9 +34,11 @@ class FasterWhisperSTT:
         console.print(f"[dim]Lade Whisper-Modell '{model_size}' ({device})...[/dim]")
         self._model = WhisperModel(model_size, device=device, compute_type=compute_type)
 
-    def record_and_transcribe(self) -> str:
+    def record_and_transcribe(self, context: str | None = None) -> str:
         """PTT-Aufnahme und Transkription in einem Schritt.
 
+        context wird als initial_prompt an Whisper übergeben und biast die
+        Transkription zum Fachvokabular des aktuellen Topics.
         Gibt 'beenden' zurück wenn Q oder Esc gedrückt wird.
         Gibt '' zurück wenn keine Audiodaten aufgezeichnet wurden.
         """
@@ -93,7 +95,7 @@ class FasterWhisperSTT:
 
         audio = np.concatenate(frames).flatten()
         console.print("[dim]Transkribiere...[/dim]")
-        segments, _ = self._model.transcribe(audio, language="de")
+        segments, _ = self._model.transcribe(audio, language="de", initial_prompt=context)
         transcript = " ".join(seg.text for seg in segments).strip()
         console.print(f"[dim]>[/dim] {transcript}")
         return transcript

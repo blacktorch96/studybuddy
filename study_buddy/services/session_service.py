@@ -40,12 +40,12 @@ class SessionService:
         self,
         lerntext_path: Path,
         llm: LLMService,
-        input_fn: Callable[[], str] | None = None,
+        input_fn: Callable[[str | None], str] | None = None,
         speak_fn: Callable[[str], None] | None = None,
     ) -> None:
         self._path = lerntext_path
         self._llm = llm
-        self._input_fn = input_fn or _read_input
+        self._input_fn: Callable[[str | None], str] = input_fn or _read_input
         self._speak_fn: Callable[[str], None] = speak_fn or (lambda _: None)
 
     def run(self) -> None:
@@ -102,7 +102,7 @@ class SessionService:
                     state.difficulty,
                 )
 
-                answer = self._get_answer()
+                answer = self._get_answer(topic.content)
                 lower = answer.strip().lower().translate(_PUNCT)
 
                 if _matches_quit(lower):
@@ -112,7 +112,7 @@ class SessionService:
                     hint = self._llm.generate_question(topic, [question.text + " (gib nur einen Hinweis)"])
                     console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
                     self._speak_fn(hint.text)
-                    answer = self._get_answer()
+                    answer = self._get_answer(topic.content)
                     lower = answer.strip().lower().translate(_PUNCT)
                     if _matches_quit(lower):
                         break
@@ -135,10 +135,10 @@ class SessionService:
         finally:
             executor.shutdown(wait=False)
 
-    def _get_answer(self) -> str:
+    def _get_answer(self, context: str | None = None) -> str:
         """Eingabe holen; bei leerem Ergebnis Hinweis ausgeben und wiederholen."""
         while True:
-            answer = self._input_fn()
+            answer = self._input_fn(context)
             if answer.strip():
                 return answer
             console.print("[dim]Kein Text erkannt — bitte nochmal sprechen.[/dim]")
@@ -192,7 +192,7 @@ def _pick_topic(topics: list[Topic]) -> Topic:
     return random.choices(topics, weights=weights, k=1)[0]
 
 
-def _read_input() -> str:
+def _read_input(context: str | None = None) -> str:  # noqa: ARG001
     """Tastatureingabe lesen."""
     try:
         return input("> ").strip()
