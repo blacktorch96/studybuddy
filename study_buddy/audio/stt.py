@@ -25,8 +25,12 @@ class FasterWhisperSTT:
         model_size: str,
         device: str = "cuda",
         compute_type: str = "int8_float16",
+        audio_device: str | None = None,
     ) -> None:
         """Modell laden. device='cpu', compute_type='int8' als CPU-Fallback."""
+        idx, name = _find_input_device(audio_device)
+        self._audio_device_idx = idx
+        self.input_device_name = name
         console.print(f"[dim]Lade Whisper-Modell '{model_size}' ({device})...[/dim]")
         self._model = WhisperModel(model_size, device=device, compute_type=compute_type)
 
@@ -70,7 +74,10 @@ class FasterWhisperSTT:
             console.print("[red]● Aufnahme läuft...[/red]")
 
             with sd.InputStream(
-                samplerate=self.SAMPLE_RATE, channels=1, dtype="float32"
+                device=self._audio_device_idx,
+                samplerate=self.SAMPLE_RATE,
+                channels=1,
+                dtype="float32",
             ) as stream:
                 while not released.is_set():
                     chunk, _ = stream.read(1024)
@@ -87,3 +94,39 @@ class FasterWhisperSTT:
         transcript = " ".join(seg.text for seg in segments).strip()
         console.print(f"[dim]>[/dim] {transcript}")
         return transcript
+
+
+def _find_input_device(preference: str | None = None) -> tuple[int, str]:
+    """Audio-Eingang per Name (Teilstring) oder Index-String suchen, sonst ersten nehmen.
+
+    Nötig weil PortAudio auf Windows keinen Default-Device (-1) liefert.
+    """
+    devices = sd.query_devices()
+
+    if preference is not None:
+        if preference.isdigit():
+            idx = int(preference)
+            if 0 <= idx < len(devices) and devices[idx]["max_input_channels"] > 0:
+                return idx, devices[idx]["name"]
+            raise RuntimeError(f"Gerät {idx} ist kein gültiger Audio-Eingang.")
+        matches = [
+            (i, d["name"])
+            for i, d in enumerate(devices)
+            if preference.lower() in d["name"].lower() and d["max_input_channels"] > 0
+        ]
+        if matches:
+            return matches[0]
+        raise RuntimeError(f"Audio-Eingang '{preference}' nicht gefunden.")
+
+    for idx, dev in enumerate(devices):
+        if dev["max_input_channels"] > 0:
+            return idx, dev["name"]
+    raise RuntimeError("Kein Audio-Eingangsgerät gefunden.")
+
+
+def find_output_device() -> str | None:
+    """Name des ersten verfügbaren Audio-Ausgangs, oder None."""
+    for dev in sd.query_devices():
+        if dev["max_output_channels"] > 0:
+            return dev["name"]
+    return None

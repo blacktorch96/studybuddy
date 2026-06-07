@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import click
+from rich.table import Table, box
 
 from study_buddy.output import console, err_console
 from study_buddy.services.llm_service import LLMService
@@ -16,6 +17,7 @@ from study_buddy.services.session_service import SessionService
 @click.option("--text-mode", is_flag=True, default=False, help="Tastatureingabe statt Mikrofon")
 @click.option("--whisper-model", default="base", show_default=True, help="Whisper-Modellgröße (tiny/base/small/medium/large)")
 @click.option("--whisper-device", default="cuda", show_default=True, help="Whisper-Device (cuda/cpu)")
+@click.option("--audio-device", default=None, help="Audio-Eingang: Name (Teilstring) oder Index, z. B. 'Jabra' oder '21'")
 @click.pass_obj
 def study_command(
     obj: dict,
@@ -25,21 +27,29 @@ def study_command(
     text_mode: bool,
     whisper_model: str,
     whisper_device: str,
+    audio_device: str | None,
 ) -> None:
     """Lernsession mit LERNTEXT starten."""
     input_fn = None
 
     if not text_mode:
-        from study_buddy.audio.stt import FasterWhisperSTT
+        from study_buddy.audio.stt import FasterWhisperSTT, find_output_device
         compute_type = "int8_float16" if whisper_device == "cuda" else "int8"
-        stt = FasterWhisperSTT(
-            model_size=whisper_model,
-            device=whisper_device,
-            compute_type=compute_type,
-        )
+        try:
+            stt = FasterWhisperSTT(
+                model_size=whisper_model,
+                device=whisper_device,
+                compute_type=compute_type,
+                audio_device=audio_device,
+            )
+        except RuntimeError as exc:
+            raise click.ClickException(str(exc)) from exc
+
+        output_name = find_output_device()
+        _show_audio_info(stt.input_device_name, output_name)
         input_fn = stt.record_and_transcribe
     else:
-        console.print("[dim]Text-Modus aktiv.[/dim]")
+        console.print("[dim]Text-Modus aktiv — kein Audio.[/dim]")
 
     llm = LLMService(model=model, base_url=ollama_url)
     service = SessionService(lerntext_path=lerntext, llm=llm, input_fn=input_fn)
@@ -48,3 +58,16 @@ def study_command(
         service.run()
     except RuntimeError as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _show_audio_info(input_name: str, output_name: str | None) -> None:
+    """Audio-Gerätekonfiguration beim Start anzeigen, Warnung bei fehlendem Ausgang."""
+    table = Table(box=box.SIMPLE, show_header=False, padding=(0, 1))
+    table.add_column(style="dim")
+    table.add_column()
+    table.add_row("Mikrofon:", input_name)
+    if output_name:
+        table.add_row("Ausgabe:", output_name)
+    else:
+        table.add_row("Ausgabe:", "[yellow]⚠ kein Ausgabegerät gefunden[/yellow]")
+    console.print(table)
