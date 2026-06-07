@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 
 import httpx
 
@@ -71,11 +72,16 @@ class LLMService:
 
     def _complete(self, prompt: str) -> str:
         """Einzelner synchroner Ollama-Request (kein Streaming)."""
+        logger.debug("LLM Prompt (%s):\n%s", self._model, prompt)
         payload = {"model": self._model, "prompt": prompt, "stream": False}
         try:
+            t0 = time.perf_counter()
             response = httpx.post(self._url, json=payload, timeout=180.0)
+            elapsed = time.perf_counter() - t0
             response.raise_for_status()
-            return response.json()["response"]
+            result = response.json()["response"]
+            logger.debug("LLM Response-Time: %.1f s\nAntwort: %s", elapsed, result)
+            return result
         except httpx.HTTPError as exc:
             raise RuntimeError(f"Ollama nicht erreichbar: {exc}") from exc
 

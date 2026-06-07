@@ -62,7 +62,7 @@ class SessionService:
             console.print("[dim](Antwort eingeben/sprechen, 'hinweis' für Tipp, 'beenden' zum Beenden)[/dim]")
             self._speak_fn(question.text)
 
-            answer = self._input_fn()
+            answer = self._get_answer()
             lower = answer.strip().lower()
 
             if lower in _SIGNAL_QUIT:
@@ -72,7 +72,7 @@ class SessionService:
                 hint = self._llm.generate_question(topic, [question.text + " (gib nur einen Hinweis)"])
                 console.print(f"[yellow]Hinweis:[/yellow] {hint.text}")
                 self._speak_fn(hint.text)
-                answer = self._input_fn()
+                answer = self._get_answer()
                 lower = answer.strip().lower()
                 if lower in _SIGNAL_QUIT:
                     break
@@ -83,6 +83,14 @@ class SessionService:
 
             _show_feedback(result.confidence, result.feedback)
             self._speak_fn(result.feedback)
+
+    def _get_answer(self) -> str:
+        """Eingabe holen; bei leerem Ergebnis Hinweis ausgeben und wiederholen."""
+        while True:
+            answer = self._input_fn()
+            if answer.strip():
+                return answer
+            console.print("[dim]Kein Text erkannt — bitte nochmal sprechen.[/dim]")
 
     def _greet(self, topics: list[Topic]) -> None:
         """Begrüßung mit Hinweis auf schwache Themen."""
