@@ -2,6 +2,7 @@
 
 import random
 from collections.abc import Callable
+from difflib import get_close_matches
 from pathlib import Path
 
 from rich.panel import Panel
@@ -17,6 +18,18 @@ _SIGNAL_QUIT = {"beenden", "stop", "quit", "exit", "q"}
 _SIGNAL_HINT = {"hinweis", "hint", "hilfe", "ich weiß es nicht", "ich weiss es nicht"}
 _PUNCT = str.maketrans("", "", ".,!?;:")
 _DIFFICULTY_LABEL = {1: "Verständnis", 2: "Anwendung", 3: "Transfer"}
+_FUZZY_CUTOFF = 0.82  # SequenceMatcher-Schwelle: "beendet" ≈ "beenden" → 0.857 ✓
+
+
+def _matches_quit(lower: str) -> bool:
+    """Prüft ob die Antwort einem Beenden-Signal entspricht — inkl. Whisper-Tippfehler."""
+    if lower in _SIGNAL_QUIT:
+        return True
+    return any(
+        get_close_matches(word, _SIGNAL_QUIT, n=1, cutoff=_FUZZY_CUTOFF)
+        for word in lower.split()
+        if len(word) >= 4
+    )
 
 
 class SessionService:
@@ -68,7 +81,7 @@ class SessionService:
             answer = self._get_answer()
             lower = answer.strip().lower().translate(_PUNCT)
 
-            if lower in _SIGNAL_QUIT:
+            if _matches_quit(lower):
                 break
 
             if lower in _SIGNAL_HINT:
@@ -77,7 +90,7 @@ class SessionService:
                 self._speak_fn(hint.text)
                 answer = self._get_answer()
                 lower = answer.strip().lower().translate(_PUNCT)
-                if lower in _SIGNAL_QUIT:
+                if _matches_quit(lower):
                     break
 
             result = self._llm.evaluate_answer(topic, question, answer)

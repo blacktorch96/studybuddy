@@ -40,6 +40,11 @@ Lerntext-Abschnitt "{title}":
 Frage: {question}
 Antwort des Lernenden: {answer}
 
+Wichtig: Die Antwort wurde per Spracherkennung transkribiert und kann phonetisch \
+ähnliche Fehler enthalten (z. B. "Glückhose" statt "Glukose", "Chlorophyll" als \
+"Klorofill"). Bewerte das fachliche Verständnis, nicht die exakte Schreibweise. \
+Phonetisch ähnliche Begriffe gelten als korrekt erkannt.
+
 Antworte ausschließlich als JSON mit diesen zwei Feldern:
 - "bewertung": eines von ["richtig", "unsicher", "falsch"]
 - "feedback": kurze Erklärung auf Deutsch (max. 3 Sätze); bei richtiger Antwort \
