@@ -49,7 +49,7 @@ study_buddy/
 - [x] `study_buddy/services/session_service.py` — Session-Loop (Text-Modus): Frage stellen, Input lesen, bewerten, Konfidenz updaten, nächste Frage gewichten
 - [x] `study_buddy/commands/session.py` — Click-Command `study`, lädt Text + Fortschritt, startet SessionService
 - [x] `study_buddy/cli.py` — Main-Group mit `--verbose`, `--model`, `version_option`; registriert `study`
-- [ ] Manueller End-to-End-Test mit Ollama (erfordert laufendes Ollama)
+- [x] Manueller End-to-End-Test mit Ollama (erfordert laufendes Ollama)
 
 ---
 
